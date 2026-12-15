@@ -2240,5 +2240,30 @@ render();
  drawCaps();
 })();
 </script>
+<script>
+// ====== MOSTRAR / OCULTAR SENHA ======
+(function(){
+ const campo=document.getElementById('password');
+ const caixa=document.createElement('div');
+ caixa.style.cssText='position:relative;display:flex';
+ campo.before(caixa);
+ caixa.appendChild(campo);
+ campo.style.cssText='flex:1;min-width:0;padding-right:48px';
+
+ const olho=document.createElement('button');
+ olho.type='button';
+ olho.textContent='👁️';
+ olho.style.cssText='position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px 8px;font-size:20px';
+ olho.setAttribute('aria-label','Mostrar senha');
+ caixa.appendChild(olho);
+
+ olho.onclick=()=>{
+  const mostrar=campo.type==='password';
+  campo.type=mostrar?'text':'password';
+  olho.textContent=mostrar?'🙈':'👁️';
+  olho.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');
+ };
+})();
+</script>
 </body>
 </html>
