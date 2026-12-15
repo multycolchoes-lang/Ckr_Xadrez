@@ -1,0 +1,110 @@
+-- CKR Xadrez Online — Supabase
+-- Execute em Supabase > SQL Editor.
+-- Autenticação: provedor Email habilitado (e-mail + senha). Não exige login anônimo.
+
+create table if not exists public.profiles(
+  id uuid primary key references auth.users(id) on delete cascade,
+  nick text not null check (char_length(nick) between 2 and 16),
+  elo int not null default 1200,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.games(
+  id uuid primary key default gen_random_uuid(),
+  white uuid references public.profiles(id),
+  black uuid references public.profiles(id),
+  white_nick text,
+  black_nick text,
+  fen text not null,
+  moves text default '',
+  lm text,
+  status text not null default 'waiting' check (status in ('waiting','playing','finished')),
+  result text check (result is null or result in ('w','b','d')),
+  priv boolean not null default false,
+  white_ms bigint not null default 900000,
+  black_ms bigint not null default 900000,
+  last_move_at timestamptz default now(),
+  created_at timestamptz default now()
+);
+
+alter table public.profiles enable row level security;
+alter table public.games enable row level security;
+
+-- Recria as políticas para que o script possa ser reaplicado.
+drop policy if exists "perfis visiveis" on public.profiles;
+drop policy if exists "criar meu perfil" on public.profiles;
+drop policy if exists "editar meu perfil" on public.profiles;
+drop policy if exists "partidas visiveis" on public.games;
+drop policy if exists "criar partida" on public.games;
+drop policy if exists "jogar ou entrar" on public.games;
+
+create policy "perfis visiveis" on public.profiles
+  for select using (true);
+create policy "criar meu perfil" on public.profiles
+  for insert to authenticated with check (id = auth.uid());
+create policy "editar meu perfil" on public.profiles
+  for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- O jogador só pode alterar o apelido; Elo não é editável diretamente.
+revoke update on public.profiles from authenticated;
+grant update(nick) on public.profiles to authenticated;
+
+
+create policy "partidas visiveis" on public.games
+  for select using (true);
+create policy "criar partida" on public.games
+  for insert to authenticated with check (white = auth.uid());
+create policy "jogar ou entrar" on public.games
+  for update to authenticated
+  using (auth.uid() in (white, black) or status = 'waiting')
+  with check (auth.uid() in (white, black));
+
+create or replace function public.finish_game(gid uuid, res text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  g public.games;
+  wr int;
+  br int;
+  ea float;
+  sa float;
+  d int;
+begin
+  if res not in ('w','b','d') then
+    raise exception 'Resultado inválido';
+  end if;
+
+  select * into g from public.games where id = gid for update;
+  if g.id is null or g.status = 'finished' or auth.uid() not in (g.white, g.black) then
+    return;
+  end if;
+
+  select elo into wr from public.profiles where id = g.white;
+  select elo into br from public.profiles where id = g.black;
+  if wr is null or br is null then return; end if;
+
+  ea := 1 / (1 + power(10, (br - wr) / 400.0));
+  sa := case res when 'w' then 1 when 'b' then 0 else 0.5 end;
+  d := round(24 * (sa - ea));
+
+  update public.profiles set elo = elo + d where id = g.white;
+  update public.profiles set elo = elo - d where id = g.black;
+  update public.games set status = 'finished', result = res where id = gid;
+end;
+$$;
+
+grant execute on function public.finish_game(uuid, text) to authenticated;
+
+-- Adiciona a tabela à publicação Realtime somente se ainda não estiver nela.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'games'
+  ) then
+    alter publication supabase_realtime add table public.games;
+  end if;
+end;
+$$;
+
