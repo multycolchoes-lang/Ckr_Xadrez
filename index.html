@@ -2265,5 +2265,86 @@ render();
  };
 })();
 </script>
+<script>
+// ====== ASSISTIR PARTIDAS DE OUTROS ======
+(function(){
+ let sch=null;
+ const oRender=render,oClick=click,oEnd=end,oEnter=enter,oWin=showWin;
+ function sair(){if(sch){sb.removeChannel(sch);sch=null}}
+
+ function atualizar(n){
+  if(!game||!game.spec||game.id!==n.id)return;
+  Object.assign(game,n,{t0:Date.parse(n.last_move_at)});
+  chess.load(n.fen);
+  lm=n.lm?[n.lm.slice(0,2),n.lm.slice(2,4)]:null;
+  render();
+ }
+
+ function assistir(g){
+  sair();closeWin();
+  if(gch){sb.removeChannel(gch);gch=null}
+  history.replaceState(null,'',location.pathname);
+  game={...g,spec:true,t0:Date.parse(g.last_move_at)};
+  color='w';sel=null;endShown=null;lastChk='';
+  chess.load(g.fen);
+  lm=g.lm?[g.lm.slice(0,2),g.lm.slice(2,4)]:null;
+  render();
+  sch=sb.channel('spec'+g.id)
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'games',filter:'id=eq.'+g.id},({new:n})=>atualizar(n))
+   .subscribe();
+ }
+
+ // espectador não mexe nas peças nem encerra a partida
+ click=function(sq){if(game&&game.spec)return;oClick(sq)};
+ end=function(r){if(game&&game.spec)return;return oEnd(r)};
+ enter=function(g){sair();return oEnter(g)};
+
+ render=function(){
+  oRender();
+  if(!game||!game.spec)return;
+  const vez=chess.turn()==='w'?'Brancas':'Pretas';
+  $('#msg').textContent='👀 Assistindo: '+(game.status==='finished'?'partida encerrada':'vez das '+vez);
+  $('#on1').textContent=game.black_nick||'Pretas';
+  $('#on2').textContent=game.white_nick||'Brancas';
+  $('#oe1').textContent='Pretas';$('#oe2').textContent='Brancas';
+  $('#mt').textContent=$('#ot').textContent='';
+  $('#nm').textContent=game.moves?game.moves.split(' ').length:0;
+  const barras=document.querySelectorAll('.caps small');
+  if(barras.length===2){barras[0].textContent='Pretas comeram:';barras[1].textContent='Brancas comeram:'}
+ };
+
+ showWin=function(){
+  oWin();
+  if(!game||!game.spec)return;
+  $('#wt').textContent=game.result==='d'?'🤝':'🏆';
+  $('#wh').textContent=game.result==='d'?'Empate!':(game.result==='w'?game.white_nick:game.black_nick)+' venceu!';
+  $('#ws').textContent='Partida encerrada.';
+  $('#conf').hidden=true;
+ };
+
+ async function listar(){
+  tab('players');
+  const box=$('#players');
+  if(!sb||!me||me.id==='local'){box.textContent='Entre com sua conta para assistir.';return}
+  if(game&&!game.local&&!game.spec&&game.status==='playing'){box.textContent='Termine sua partida antes de assistir outra.';return}
+  const{data,error}=await sb.from('games').select()
+   .eq('status','playing').eq('priv',false)
+   .gte('last_move_at',new Date(Date.now()-30*60e3).toISOString())
+   .order('last_move_at',{ascending:false}).limit(10);
+  box.textContent=error?'Erro: '+error.message:(data.length?'Partidas em andamento:':'Nenhuma partida pública em andamento.');
+  (data||[]).filter(g=>g.white!==me.id&&g.black!==me.id).forEach(g=>{
+   const b=document.createElement('button');
+   b.textContent='👀 '+g.white_nick+' x '+g.black_nick;
+   b.onclick=()=>assistir(g);
+   box.append(b);
+  });
+ }
+
+ const botao=document.createElement('button');
+ botao.textContent='👀 Assistir partidas';
+ botao.onclick=listar;
+ $('#bRooms').after(botao);
+})();
+</script>
 </body>
 </html>
