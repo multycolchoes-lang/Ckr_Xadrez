@@ -104,8 +104,13 @@ animation:pop .5s cubic-bezier(.2,1.6,.4,1) both,shake .5s .5s 2}
 <div id="alert" hidden></div><canvas id="conf" hidden></canvas>
 <div id="win" hidden><div class="card"><button class="x" id="winx" aria-label="Fechar">✕</button><div class="trophy" id="wt">🏆</div><h2 id="wh"></h2><div id="ws"></div>
  <div class="btns"><button class="gold" id="wn">Nova Partida</button><button id="wc">Fechar</button></div></div></div>
-<div id="login"><div class="card"><button class="x" id="skip" title="Fechar e entrar como convidado" aria-label="Fechar">✕</button><div class="logo">♞ CKR</div><div>Escolha seu apelido para jogar</div>
- <input id="nick" maxlength="16" placeholder="Seu apelido"><button class="gold" id="go">Entrar</button><small id="lerr"></small><small style="opacity:.6">Se fechar, você entra como convidado.</small></div></div>
+<div id="login"><div class="card"><div class="logo">♞ CKR</div><div><b>Entre para jogar online</b><br><small>Crie sua conta ou acesse uma conta existente.</small></div>
+ <input id="nick" maxlength="16" placeholder="Seu apelido (para cadastro)" autocomplete="nickname">
+ <input id="email" type="email" placeholder="Seu e-mail" autocomplete="email">
+ <input id="password" type="password" placeholder="Senha (mínimo 8 caracteres)" autocomplete="current-password">
+ <button class="gold" id="register">Criar conta</button><button id="loginBtn">Entrar na minha conta</button>
+ <button id="localBtn">Jogar somente no modo local</button><small id="lerr" role="status" aria-live="polite"></small>
+ <small style="opacity:.65">O modo local não exige conta nem internet. Para jogar online, use e-mail e senha.</small></div></div>
 
 <script>
 /*
@@ -2002,7 +2007,7 @@ async function join(g){
   .eq('id',g.id).eq('status','waiting').select().maybeSingle();
  return data}
 async function novaPartida(){
- if(!sb)return enter({id:'local',local:true,status:'playing',fen:START,white_ms:T,black_ms:T,last_move_at:new Date().toISOString()});
+ if(!sb||!me||me.id==='local')return enter({id:'local',local:true,status:'playing',fen:START,white_ms:T,black_ms:T,last_move_at:new Date().toISOString()});
  const{data}=await sb.from('games').select().eq('status','waiting').eq('priv',false).neq('white',me.id).limit(1);
  if(data&&data[0]){const g=await join(data[0]);if(g)return enter(g)}
  const{data:g}=await sb.from('games').insert(mk(false)).select().single();enter(g)}
@@ -2011,13 +2016,13 @@ async function joinById(id){
  if(g.white===me.id||g.black===me.id)return enter(g);
  if(g.status==='waiting'){const j=await join(g);if(j)enter(j)}}
 async function friendLink(){
- if(!sb)return alert('Configure o Supabase para jogar com amigos.');
+ if(!sb||!me||me.id==='local')return alert('Entre com sua conta para jogar online e desafiar amigos.');
  const{data:g}=await sb.from('games').insert(mk(true)).select().single();await enter(g);
  const url=location.origin+location.pathname+'?g='+g.id;
  try{await navigator.clipboard.writeText(url)}catch(e){}
  addChat('Sistema','Link do convite: '+url,'🔗')}
 async function challenge(id){
- if(!sb)return;const{data:g}=await sb.from('games').insert(mk(true)).select().single();await enter(g);
+ if(!sb||!me||me.id==='local')return;const{data:g}=await sb.from('games').insert(mk(true)).select().single();await enter(g);
  lch.send({type:'broadcast',event:'inv',payload:{to:id,from:me.nick,g:g.id}})}
 
 // ---------- Lobby, presença, chat, ranking ----------
@@ -2027,7 +2032,7 @@ function addChat(n,t,tag){
  d.append(b,document.createTextNode(t));$('#chat').append(d);$('#chat').scrollTop=1e9}
 function sendChat(){
  const t=$('#ci').value.trim();if(!t)return;$('#ci').value='';
- if(!sb)return addChat(me.nick,t);
+ if(!sb||!me||me.id==='local')return addChat(me.nick,t);
  const ch=game&&!game.local&&gch?gch:lch;ch.send({type:'broadcast',event:'chat',payload:{n:me.nick,t}})}
 function players(){
  const ids=Object.keys(online);$('#on').textContent='● Online: '+ids.length;
@@ -2036,40 +2041,80 @@ function players(){
   if(id!==me.id){const b=document.createElement('button');b.textContent='⚔ Desafiar';b.onclick=()=>challenge(id);d.append(b)}box.append(d)})}
 async function rooms(){
  tab('players');const box=$('#players');box.innerHTML='<div>Salas abertas:</div>';
- if(!sb)return box.append('Configure o Supabase.');
+ if(!sb||!me||me.id==='local')return box.append('Entre com sua conta para ver as salas online.');
  const{data}=await sb.from('games').select().eq('status','waiting').eq('priv',false).limit(10);
  (data||[]).forEach(g=>{const b=document.createElement('button');b.textContent='Entrar na sala de '+g.white_nick;b.onclick=()=>joinById(g.id);box.append(b)});
  if(!data||!data.length)box.append('Nenhuma sala aberta. Crie uma em “Nova Partida”.')}
 async function rank(){
- const box=$('#rank');box.innerHTML='';if(!sb)return box.append('Ranking disponível online.');
+ const box=$('#rank');box.innerHTML='';if(!sb||!me||me.id==='local')return box.append('O ranking fica disponível ao entrar em uma conta online.');
  const{data}=await sb.from('profiles').select('id,nick,elo').order('elo',{ascending:false}).limit(10);
  (data||[]).forEach((u,i)=>{const d=document.createElement('div');d.textContent=(i+1)+'. '+u.nick+' — '+u.elo;
   if(u.id===me.id)d.style.cssText='color:#6fb1ff;font-weight:700';box.append(d)})}
 function tab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===t));
  ['chat','players','rank'].forEach(x=>$('#'+x).hidden=x!==t);$('#cin').hidden=t!=='chat'}
 
-// ---------- Início ----------
-async function start(nick){
- if(sb){
-  let{data:{session}}=await sb.auth.getSession();
-  if(!session){const r=await sb.auth.signInAnonymously();if(r.error){$('#lerr').textContent='Ative “Anonymous sign-ins” no Supabase.';return}session=r.data.session}
-  me={id:session.user.id,nick,elo:1200};
-  await sb.from('profiles').upsert({id:me.id,nick},{onConflict:'id'});await refreshMe();
+ // ---------- Acesso: conta online ou modo local ----------
+ function showLoginMessage(t,isError=true){const el=$('#lerr');el.textContent=t;el.style.color=isError?'#ffb4a8':'#9bffb0'}
+ function cleanNick(v){return String(v||'').trim().replace(/\s+/g,' ').slice(0,16)}
+ async function finishOnlineLogin(user){
+  if(!user)throw new Error('Não foi possível identificar a conta. Entre novamente.');
+  me={id:user.id,nick:'Jogador',elo:1200};
+  const found=await sb.from('profiles').select('nick,elo').eq('id',user.id).maybeSingle();
+  if(found.error)throw found.error;
+  if(found.data){me.nick=found.data.nick;me.elo=found.data.elo}
+  else{
+   const wanted=cleanNick($('#nick').value)||cleanNick(user.user_metadata?.nick)||cleanNick((user.email||'').split('@')[0])||'Jogador';
+   if(wanted.length<2)throw new Error('O apelido precisa ter pelo menos 2 caracteres.');
+   const created=await sb.from('profiles').insert({id:user.id,nick:wanted}).select('nick,elo').single();
+   if(created.error)throw created.error;
+   me.nick=created.data.nick;me.elo=created.data.elo;
+  }
+  $('#mn').textContent=me.nick;$('#mel').textContent=me.elo;$('#login').hidden=true;$('#mode').textContent='Online — conta conectada';
+  try{localStorage.setItem('ckr_nick',me.nick)}catch(e){}
   lch=sb.channel('lobby',{config:{presence:{key:me.id},broadcast:{self:true}}})
    .on('presence',{event:'sync'},()=>{online=lch.presenceState();players()})
    .on('broadcast',{event:'chat'},({payload})=>addChat(payload.n,payload.t,'🌐'))
    .on('broadcast',{event:'inv'},({payload:p})=>{if(p.to===me.id&&confirm(p.from+' te desafiou para uma partida. Aceitar?'))joinById(p.g)})
-   .subscribe(s=>{if(s==='SUBSCRIBED')lch.track({nick:me.nick,elo:me.elo})});
- }else{me={id:'local',nick,elo:1200};$('#mode').textContent='Modo local (sem Supabase): '+(typeof supabase==='undefined'?'biblioteca não carregou':!CFG.url.startsWith('http')?'URL não configurada':'erro ao criar cliente')+' [v2]'}
- $('#mn').textContent=nick;$('#mel').textContent=me.elo;$('#login').hidden=true;
- try{localStorage.setItem('ckr_nick',nick)}catch(e){}cards();rank();
- const g=new URLSearchParams(location.search).get('g');if(g&&sb)joinById(g)}
-$('#skip').onclick=()=>start('Convidado'+(100+Math.random()*900|0));
+   .subscribe(status=>{if(status==='SUBSCRIBED')lch.track({nick:me.nick,elo:me.elo})});
+  cards();rank();
+  const g=new URLSearchParams(location.search).get('g');if(g)joinById(g);
+ }
+ async function registerOnline(){
+  if(!sb)return showLoginMessage('Servidor online não configurado. Você ainda pode jogar localmente.');
+  const nick=cleanNick($('#nick').value),email=$('#email').value.trim(),password=$('#password').value;
+  if(nick.length<2)return showLoginMessage('Informe um apelido com pelo menos 2 caracteres.');
+  if(!email)return showLoginMessage('Informe seu e-mail.');
+  if(password.length<8)return showLoginMessage('A senha precisa ter pelo menos 8 caracteres.');
+  $('#register').disabled=$('#loginBtn').disabled=true;showLoginMessage('Criando sua conta...',false);
+  try{
+   const r=await sb.auth.signUp({email,password,options:{data:{nick},emailRedirectTo:location.origin+location.pathname}});
+   if(r.error)throw r.error;
+   if(r.data.session){await finishOnlineLogin(r.data.user);return}
+   showLoginMessage('Conta criada! Confira seu e-mail e confirme o cadastro. Depois volte aqui e entre com e-mail e senha.',false);
+  }catch(e){showLoginMessage(e.message||'Não foi possível criar a conta.');}
+  finally{$('#register').disabled=$('#loginBtn').disabled=false}
+ }
+ async function loginOnline(){
+  if(!sb)return showLoginMessage('Servidor online não configurado. Você ainda pode jogar localmente.');
+  const email=$('#email').value.trim(),password=$('#password').value;
+  if(!email||!password)return showLoginMessage('Informe seu e-mail e sua senha.');
+  $('#register').disabled=$('#loginBtn').disabled=true;showLoginMessage('Entrando...',false);
+  try{const r=await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;await finishOnlineLogin(r.data.user)}
+  catch(e){showLoginMessage(e.message||'Não foi possível entrar. Confira e-mail e senha.')}
+  finally{$('#register').disabled=$('#loginBtn').disabled=false}
+ }
+ function startLocal(nick){
+  const n=cleanNick(nick)||'Convidado'+(100+Math.random()*900|0);
+  me={id:'local',nick:n,elo:1200};$('#mn').textContent=n;$('#mel').textContent='1200';$('#login').hidden=true;
+  $('#mode').textContent='Modo local — sem internet';try{localStorage.setItem('ckr_nick',n)}catch(e){}cards();
+ }
+ $('#register').onclick=registerOnline;$('#loginBtn').onclick=loginOnline;
+ $('#localBtn').onclick=()=>startLocal($('#nick').value);
+ $('#email').onkeydown=$('#password').onkeydown=e=>{if(e.key==='Enter')loginOnline()};
+ $('#nick').onkeydown=e=>{if(e.key==='Enter')$('#email').focus()};
+ try{$('#nick').value=localStorage.getItem('ckr_nick')||''}catch(e){}
 $('#winx').onclick=$('#wc').onclick=closeWin;$('#wn').onclick=()=>{closeWin();novaPartida()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#win').hidden)closeWin();else if(!$('#login').hidden)$('#skip').click()}});
-$('#go').onclick=()=>{const n=$('#nick').value.trim();if(n)start(n)};
-$('#nick').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
-try{$('#nick').value=localStorage.getItem('ckr_nick')||''}catch(e){}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#win').hidden)closeWin()});
 $('#bNew').onclick=novaPartida;$('#bFr').onclick=friendLink;$('#bRooms').onclick=rooms;
 $('#bRes').onclick=()=>{if(game&&game.status==='playing'&&confirm('Desistir da partida?'))end(game.local?(chess.turn()==='w'?'b':'w'):(color==='w'?'b':'w'))};
 $('#cs').onclick=sendChat;$('#ci').onkeydown=e=>{if(e.key==='Enter')sendChat()};
