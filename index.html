@@ -2416,5 +2416,67 @@ render();
  criar('✏️ Mudar apelido',mudarApelido);
 })();
 </script>
+<script>
+// ====== ESCOLHER AVATAR ======
+(function(){
+ const LISTA=['🧙‍♂️','🧙‍♀️','🤴','👸','🥷','🦸','🧛','🤖','👽','🦁','🐯','🦊','🐺','🐉','🦅','🐼'];
+ const chave=()=>'ckr_av_'+(me?me.id:'local');
+ function meu(){
+  try{const a=localStorage.getItem(chave());if(LISTA.includes(a))return a}catch(e){}
+  return LISTA[0];
+ }
+ function deOutro(id,padrao){
+  if(me&&id===me.id)return meu();
+  const u=id&&online[id];
+  return u&&LISTA.includes(u[0].av)?u[0].av:padrao;
+ }
+
+ const meuAv=$('.me .av'),painel=document.createElement('div');
+ painel.className='card';painel.hidden=true;
+ painel.style.cssText='grid-template-columns:repeat(4,1fr);gap:4px;display:grid';
+ LISTA.forEach(a=>{
+  const b=document.createElement('button');
+  b.textContent=a;
+  b.style.cssText='font-size:24px;text-align:center;padding:4px';
+  b.onclick=()=>{
+   try{localStorage.setItem(chave(),a)}catch(e){}
+   painel.hidden=true;
+   if(lch&&me&&me.id!=='local')lch.track({nick:me.nick,elo:me.elo});
+   cards();
+  };
+  painel.appendChild(b);
+ });
+ $('.me').after(painel);
+ meuAv.style.cursor='pointer';
+ meuAv.title='Escolher avatar';
+ meuAv.onclick=()=>painel.hidden=!painel.hidden;
+
+ // envia o avatar para os outros jogadores verem
+ function ligarEnvio(){
+  if(!lch||lch.comAvatar)return;
+  lch.comAvatar=true;
+  const enviar=lch.track.bind(lch);
+  lch.track=dados=>enviar({...dados,av:meu()});
+ }
+
+ const oCards=cards,oPlayers=players;
+ cards=function(){
+  oCards();ligarEnvio();
+  meuAv.textContent=meu();
+  let baixo=meu(),cima='🧛';
+  if(game&&game.cpu)cima='🤖';
+  else if(game&&!game.local){
+   const idBaixo=game.spec||color==='w'?game.white:game.black;
+   const idCima=idBaixo===game.white?game.black:game.white;
+   baixo=deOutro(idBaixo,'🧙‍♂️');
+   cima=deOutro(idCima,'🧛');
+  }
+  $('#mec .av').textContent=baixo;
+  $('#opp .av').textContent=cima;
+ };
+ players=function(){oPlayers();cards()};
+ cards();
+})();
+</script>
 </body>
 </html>
