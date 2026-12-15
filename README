@@ -1,0 +1,40 @@
+# CKR Xadrez Online
+
+Versão com **modo local + modo online**, cadastro por e-mail e senha, apelido público e partidas em tempo real.
+
+## Arquivos
+- `index.html` — jogo completo, com cadastro/login online e modo local.
+- `schema.sql` — tabelas, políticas de segurança (RLS), ranking Elo e Realtime.
+
+## 1. Supabase
+O projeto já está configurado no `index.html` para o projeto Supabase da CKR. Não substitua a chave publicável por uma chave secreta.
+
+No Supabase, confira:
+- Authentication → Sign In / Providers → Email: **Enabled**.
+- User Signups → Allow new users to sign up: **ON**.
+- User Signups → Confirm email: **ON** (conforme configuração escolhida).
+- Allow anonymous sign-ins: **OFF**.
+
+As tabelas `profiles` e `games` e a publicação Realtime devem existir. O `schema.sql` pode ser usado para conferir/reaplicar a estrutura; ele recria as políticas com `DROP POLICY IF EXISTS` e evita adicionar `games` duas vezes ao Realtime.
+
+### URL de redirecionamento
+Em Authentication → URL Configuration, adicione em **Redirect URLs** a URL pública do GitHub Pages, por exemplo:
+`https://SEU-USUARIO.github.io/SEU-REPOSITORIO/`
+
+A confirmação de e-mail leva o jogador de volta ao endereço do jogo. Se usar domínio próprio, adicione também esse endereço.
+
+## 2. Publicar no GitHub Pages
+1. Baixe e extraia este ZIP.
+2. Envie `index.html` para a raiz do repositório GitHub (pode enviar também `README.md` e `schema.sql`).
+3. Abra Settings → Pages.
+4. Em Build and deployment, escolha **Deploy from a branch**, branch `main`, pasta `/ (root)` e salve.
+5. Aguarde a publicação e abra a URL exibida pelo GitHub Pages.
+
+## 3. Como os jogadores entram
+- **Criar conta**: apelido, e-mail e senha (mínimo de 8 caracteres).
+- Com Confirm email ativado, o jogador precisa confirmar o e-mail recebido antes de entrar online.
+- **Entrar na minha conta**: usa e-mail e senha já cadastrados.
+- **Jogar somente no modo local**: não exige conta nem internet e mantém o jogo local no mesmo aparelho.
+- Salas, desafios, chat, presença e ranking online exigem conta autenticada e conexão.
+
+O apelido aparece no jogo; o e-mail é usado para autenticação.
