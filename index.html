@@ -2126,5 +2126,119 @@ $('#cs').onclick=sendChat;$('#ci').onkeydown=e=>{if(e.key==='Enter')sendChat()};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab(b.dataset.t);if(b.dataset.t==='rank')rank()});
 render();
 </script>
+<script>
+// ====== CONTRA O COMPUTADOR + PEÇAS COMIDAS ======
+(function(){
+ const css=document.createElement('style');
+ css.textContent=`
+ .caps{display:flex;flex-wrap:wrap;align-items:center;gap:2px;min-height:38px;margin:4px 0;padding:4px 10px;
+  background:#f0c999;color:#111;border-radius:8px;font-size:26px;line-height:1}
+ .caps small{font:700 13px sans-serif;margin-right:8px}
+ .caps b{font:700 15px sans-serif;margin-left:8px}
+ #wrap{margin:12px 0}
+ #lvl{font:inherit;padding:8px;border-radius:8px;background:#262c48;color:var(--ink)}
+ @media(min-width:961px){#board{width:min(100%,calc(100vh - 270px))}}`;
+ document.head.appendChild(css);
+
+ // ---------- Barras de peças comidas ----------
+ const top=document.createElement('div'),bot=document.createElement('div');
+ top.className=bot.className='caps';
+ $('#wrap').before(top);$('#wrap').after(bot);
+
+ const VAL={p:1,n:3,b:3,r:5,q:9,k:0};
+ function lost(c){ // peças da cor c que saíram do tabuleiro
+  const have={p:0,n:0,b:0,r:0,q:0,k:0};
+  chess.board().forEach(l=>l.forEach(p=>{if(p&&p.color===c)have[p.type]++}));
+  const start={p:8,n:2,b:2,r:2,q:1},out={};
+  let promo=0;
+  for(const t of 'qrbn'){promo+=Math.max(0,have[t]-start[t]);out[t]=Math.max(0,start[t]-have[t])}
+  out.p=Math.max(0,8-have.p-promo);
+  return out}
+ function drawCaps(){
+  const opp_=color==='w'?'b':'w',mine=lost(color),theirs=lost(opp_);
+  const points=o=>Object.keys(o).reduce((s,t)=>s+o[t]*VAL[t],0);
+  const diff=points(theirs)-points(mine);
+  const html=(title,o,c,adv)=>'<small>'+title+'</small>'+
+   [...'qrbnp'].map(t=>(G[c][t]+'\uFE0E').repeat(o[t])).join('')+(adv>0?'<b>+'+adv+'</b>':'');
+  top.innerHTML=html('Adversário comeu:',mine,color,-diff);
+  bot.innerHTML=html('Você comeu:',theirs,opp_,diff)}
+
+ // ---------- Inteligência do computador ----------
+ const PTS={p:100,n:320,b:330,r:500,q:900,k:0};
+ function score(c){ // positivo = bom para quem vai jogar
+  let s=0;
+  c.board().forEach((l,r)=>l.forEach((p,f)=>{
+   if(!p)return;
+   let v=PTS[p.type];
+   if(p.type!=='k'&&p.type!=='r')v+=(7-Math.abs(3.5-r)-Math.abs(3.5-f))*5;
+   if(p.type==='p')v+=(p.color==='w'?6-r:r-1)*6;
+   s+=p.color===c.turn()?v:-v}));
+  return s}
+ const prio=m=>(m.captured?10*PTS[m.captured]-PTS[m.piece]+1000:0)+(m.promotion?900:0);
+ function search(c,depth,alpha,beta){
+  if(depth===0)return score(c);
+  const ms=c.moves({verbose:true});
+  if(!ms.length)return c.in_check()?-100000-depth:0;
+  ms.sort((a,b)=>prio(b)-prio(a));
+  for(const m of ms){
+   c.move(m);const v=-search(c,depth-1,-beta,-alpha);c.undo();
+   if(v>=beta)return beta;
+   if(v>alpha)alpha=v}
+  return alpha}
+ function bestMove(level){
+  const c=new Chess(chess.fen()),ms=c.moves({verbose:true});
+  if(level===1&&Math.random()<.4)return ms[Math.random()*ms.length|0];
+  ms.sort(()=>Math.random()-.5);ms.sort((a,b)=>prio(b)-prio(a));
+  let best=ms[0],top_=-Infinity;
+  for(const m of ms){
+   c.move(m);const v=-search(c,level-1,-Infinity,-top_);c.undo();
+   if(v>top_){top_=v;best=m}}
+  return best}
+
+ let thinking=null;
+ function cpuTurn(){
+  const g=game;
+  if(!g||!g.cpu||g.status!=='playing'||chess.turn()!=='b'||thinking===g)return;
+  thinking=g;$('#msg').textContent='Computador pensando…';
+  setTimeout(()=>{
+   thinking=null;
+   if(game!==g||g.status!=='playing'||chess.turn()!=='b')return;
+   const m=bestMove(+lvl.value);
+   if(m)play(m.from,m.to)},600)}
+
+ // ---------- Botões ----------
+ const btn=document.createElement('button'),lvl=document.createElement('select');
+ btn.textContent='🤖 Jogar contra o computador';btn.className='gold';
+ lvl.id='lvl';lvl.setAttribute('aria-label','Nível do computador');
+ lvl.innerHTML='<option value="1">Fácil</option><option value="2" selected>Médio</option><option value="3">Difícil</option>';
+ $('#bNew').after(btn,lvl);
+
+ async function startCpu(){
+  closeWin();
+  await enter({id:'cpu'+Date.now(),local:true,cpu:true,status:'playing',fen:START,white_ms:T,black_ms:T,last_move_at:new Date().toISOString()});
+  opp={nick:'Computador',elo:''};render()}
+ btn.onclick=startCpu;
+
+ // ---------- Ajustes nas funções existentes ----------
+ const oRender=render,oClick=click,oWin=showWin;
+ render=function(){oRender();drawCaps();cpuTurn()};
+ click=function(sq){if(game&&game.cpu&&chess.turn()!=='w')return;oClick(sq)};
+ showWin=function(){
+  oWin();
+  if(!game||!game.cpu||game.result==='d')return;
+  const won=game.result==='w';
+  $('#wt').textContent=won?'🏆':'😢';
+  $('#wh').textContent=won?'Você venceu!':'O computador venceu';
+  $('#ws').textContent='Partida encerrada '+why()+'.';
+  if(!won)$('#conf').hidden=true};
+
+ const oResign=$('#bRes').onclick,oNew=$('#wn').onclick;
+ $('#bRes').onclick=()=>{
+  if(!game||!game.cpu)return oResign();
+  if(game.status==='playing'&&confirm('Desistir da partida?'))end('b')};
+ $('#wn').onclick=()=>game&&game.cpu?startCpu():oNew();
+ drawCaps();
+})();
+</script>
 </body>
 </html>
