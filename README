@@ -1,0 +1,20 @@
+# CKR Xadrez Online
+
+## 1. Supabase
+1. Crie um projeto em supabase.com.
+2. **SQL Editor**: cole e execute o conteúdo de `schema.sql`.
+3. **Authentication > Providers**: ative **Anonymous sign-ins**.
+4. **Project Settings > API**: copie a *Project URL* e a chave *anon public*.
+5. Abra `index.html` e troque, no topo do script, `COLE_AQUI_A_URL_DO_PROJETO` e `COLE_AQUI_A_ANON_KEY`.
+   (A chave anon é pública por natureza; a segurança vem das regras RLS do `schema.sql`.)
+
+## 2. GitHub Pages
+1. Crie um repositório e envie `index.html`, `schema.sql` e este `README.md`.
+2. **Settings > Pages > Deploy from a branch > main / (root)**.
+3. Acesse `https://SEU-USUARIO.github.io/SEU-REPO/`.
+
+## Como jogar
+- **Nova Partida**: entra numa sala aberta ou cria uma e espera o oponente.
+- **Desafiar Amigo**: cria uma sala privada e copia o link (`?g=...`).
+- **Jogadores > ⚔ Desafiar**: convida alguém que está online.
+- Sem Supabase configurado, o jogo abre em modo local (dois lados no mesmo aparelho).
