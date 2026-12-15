@@ -2060,7 +2060,7 @@ async function start(nick){
    .on('broadcast',{event:'chat'},({payload})=>addChat(payload.n,payload.t,'🌐'))
    .on('broadcast',{event:'inv'},({payload:p})=>{if(p.to===me.id&&confirm(p.from+' te desafiou para uma partida. Aceitar?'))joinById(p.g)})
    .subscribe(s=>{if(s==='SUBSCRIBED')lch.track({nick:me.nick,elo:me.elo})});
- }else{me={id:'local',nick,elo:1200};$('#mode').textContent='Modo local (sem Supabase)'}
+ }else{me={id:'local',nick,elo:1200};$('#mode').textContent='Modo local (sem Supabase): '+(typeof supabase==='undefined'?'biblioteca não carregou':!CFG.url.startsWith('http')?'URL não configurada':'erro ao criar cliente')+' [v2]'}
  $('#mn').textContent=nick;$('#mel').textContent=me.elo;$('#login').hidden=true;
  try{localStorage.setItem('ckr_nick',nick)}catch(e){}cards();rank();
  const g=new URLSearchParams(location.search).get('g');if(g&&sb)joinById(g)}
