@@ -1,0 +1,57 @@
+-- CKR Xadrez Online: cole no Supabase > SQL Editor > Run
+
+create table if not exists profiles(
+  id uuid primary key references auth.users on delete cascade,
+  nick text not null check (char_length(nick) between 2 and 16),
+  elo int not null default 1200,
+  created_at timestamptz default now()
+);
+
+create table if not exists games(
+  id uuid primary key default gen_random_uuid(),
+  white uuid references profiles(id), black uuid references profiles(id),
+  white_nick text, black_nick text,
+  fen text not null, moves text default '', lm text,
+  status text not null default 'waiting',      -- waiting | playing | finished
+  result text,                                 -- w | b | d
+  priv boolean not null default false,
+  white_ms bigint not null default 900000, black_ms bigint not null default 900000,
+  last_move_at timestamptz default now(),
+  created_at timestamptz default now()
+);
+
+alter table profiles enable row level security;
+alter table games enable row level security;
+
+create policy "perfis visiveis" on profiles for select using (true);
+create policy "criar meu perfil" on profiles for insert to authenticated with check (id = auth.uid());
+create policy "editar meu perfil" on profiles for update to authenticated using (id = auth.uid());
+-- o jogador só pode alterar o apelido; o Elo é alterado apenas pela função finish_game
+revoke update on profiles from authenticated;
+grant update(nick) on profiles to authenticated;
+
+create policy "partidas visiveis" on games for select using (true);
+create policy "criar partida" on games for insert to authenticated with check (white = auth.uid());
+create policy "jogar ou entrar" on games for update to authenticated
+  using (auth.uid() in (white, black) or status = 'waiting')
+  with check (auth.uid() in (white, black));
+
+create or replace function finish_game(gid uuid, res text) returns void
+language plpgsql security definer set search_path = public as $$
+declare g games; wr int; br int; ea float; sa float; d int;
+begin
+  select * into g from games where id = gid for update;
+  if g.id is null or g.status = 'finished' or auth.uid() not in (g.white, g.black) then return; end if;
+  select elo into wr from profiles where id = g.white;
+  select elo into br from profiles where id = g.black;
+  ea := 1 / (1 + power(10, (br - wr) / 400.0));
+  sa := case res when 'w' then 1 when 'b' then 0 else 0.5 end;
+  d := round(24 * (sa - ea));
+  update profiles set elo = elo + d where id = g.white;
+  update profiles set elo = elo - d where id = g.black;
+  update games set status = 'finished', result = res where id = gid;
+end $$;
+grant execute on function finish_game(uuid, text) to authenticated;
+
+-- tempo real nas partidas
+alter publication supabase_realtime add table games;
