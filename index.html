@@ -2202,7 +2202,7 @@ render();
    if(v>top_){top_=v;best=m}}
   return best}
 
- let thinking=null, sf=null, sfReady=false, sfStarting=false, sfFailed=false;
+ let thinking=null, sf=null, sfReady=false, sfStarting=false, sfFailed=false, sfWatchdog=null;
  function applyCpuMove(moved,g){
   if(!moved||!g||game!==g||g.status!=='playing'||chess.turn()!=='b')return;
   sel=null;lm=[moved.from,moved.to];
@@ -2217,6 +2217,14 @@ render();
   try{const m=bestMove(Math.min(3,Math.max(1,+lvl.value||2)));applyCpuMove(m,g)}
   catch(err){$('#msg').textContent='Não foi possível iniciar a IA. Atualize a página e tente novamente.';}
  }
+ function failStockfish(){
+  if(sfFailed)return;
+  sfFailed=true;sfStarting=false;sfReady=false;
+  if(sfWatchdog){clearTimeout(sfWatchdog);sfWatchdog=null}
+  if(sf){try{sf.terminate()}catch(e){}sf=null}
+  const g=thinking||game;
+  cpuFallback(g);
+ }
  function startStockfish(){
   if(sf||sfStarting||sfFailed)return;
   sfStarting=true;
@@ -2229,6 +2237,7 @@ render();
     const line=String(ev.data||'');
     if(line==='uciok'){sf.postMessage('isready');return}
     if(line==='readyok'){
+     if(sfWatchdog){clearTimeout(sfWatchdog);sfWatchdog=null}
      sfReady=true;sfStarting=false;
      if(game&&game.cpu&&game.status==='playing'&&chess.turn()==='b'){thinking=null;cpuTurn()}
      return;
@@ -2242,9 +2251,12 @@ render();
      applyCpuMove(moved,g);
     }
    };
-   sf.onerror=function(){sfStarting=false;sfReady=false;sfFailed=true;sf=null;const g=thinking||game;cpuFallback(g)};
+   sf.onerror=function(){failStockfish()};
+   sf.onmessageerror=function(){failStockfish()};
+   // Se o CDN ficar pendurado sem responder, ativa o computador alternativo.
+   sfWatchdog=setTimeout(failStockfish,9000);
    sf.postMessage('uci');
-  }catch(err){sfStarting=false;sfFailed=true;sf=null;cpuFallback(thinking||game)}
+  }catch(err){failStockfish()}
  }
  function cpuTurn(){
   const g=game;
