@@ -33,7 +33,8 @@ transform:rotateX(14deg);border:14px solid #6b4423;border-radius:10px;box-shadow
 .tg::before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:#2fe28a99}
 .chk{background:radial-gradient(#ff3b3b,transparent 75%)}
 .pc{font-size:min(5.4vw,46px);line-height:1;position:relative;z-index:1;animation:bob 2.6s ease-in-out infinite;animation-delay:var(--d);filter:drop-shadow(0 5px 3px #000a)}
-.pc::after{display:none!important;content:none!important}
+.pc::after{content:"";position:absolute;left:50%;bottom:-7px;width:140%;height:32%;transform:translateX(-50%);border-radius:50%;
+border:2px solid var(--c);box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);animation:pulse 2s ease-in-out infinite;animation-delay:var(--d)}
 .g{display:inline-block}
 .mine{--c:#4cc9ff}.opp{--c:#ffc83d}
 .opp .g{filter:drop-shadow(0 0 5px #ffc83d)}
@@ -2142,7 +2143,7 @@ render();
  .caps b{font:700 15px sans-serif;margin-left:8px}
  #wrap{margin:12px 0}
  #lvl{font:inherit;padding:8px;border-radius:8px;background:#262c48;color:var(--ink)}
- @media(min-width:961px){#board{width:min(100%,calc(100vh - 270px))}}`;
+ @media(min-width:961px){#board{width:min(100%,calc(100vh - 170px))}}`;
  document.head.appendChild(css);
 
  // ---------- Barras de peças comidas ----------
