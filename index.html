@@ -2270,50 +2270,48 @@ render();
 // ====== ASSISTIR PARTIDAS DE OUTROS ======
 (function(){
  let sch=null;
- const oRender=render,oClick=click,oEnd=end,oEnter=enter,oWin=showWin;
+ const oRender=render,oCards=cards,oClick=click,oEnd=end,oEnter=enter,oWin=showWin;
  function sair(){if(sch){sb.removeChannel(sch);sch=null}}
-
- function atualizar(n){
-  if(!game||!game.spec||game.id!==n.id)return;
-  Object.assign(game,n,{t0:Date.parse(n.last_move_at)});
-  chess.load(n.fen);
-  lm=n.lm?[n.lm.slice(0,2),n.lm.slice(2,4)]:null;
-  render();
- }
 
  function assistir(g){
   sair();closeWin();
   if(gch){sb.removeChannel(gch);gch=null}
   history.replaceState(null,'',location.pathname);
-  game={...g,spec:true,t0:Date.parse(g.last_move_at)};
+  game={...g,spec:true,base:Math.max(g.white_ms,g.black_ms),t0:Date.parse(g.last_move_at)};
   color='w';sel=null;endShown=null;lastChk='';
   chess.load(g.fen);
   lm=g.lm?[g.lm.slice(0,2),g.lm.slice(2,4)]:null;
   render();
   sch=sb.channel('spec'+g.id)
-   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'games',filter:'id=eq.'+g.id},({new:n})=>atualizar(n))
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'games',filter:'id=eq.'+g.id},({new:n})=>{
+     if(!game||!game.spec||game.id!==n.id)return;
+     Object.assign(game,n,{t0:Date.parse(n.last_move_at)});
+     chess.load(n.fen);
+     lm=n.lm?[n.lm.slice(0,2),n.lm.slice(2,4)]:null;
+     render()})
    .subscribe();
  }
 
- // espectador não mexe nas peças nem encerra a partida
  click=function(sq){if(game&&game.spec)return;oClick(sq)};
  end=function(r){if(game&&game.spec)return;return oEnd(r)};
  enter=function(g){sair();return oEnter(g)};
 
- render=function(){
-  oRender();
+ cards=function(){
+  oCards();
   if(!game||!game.spec)return;
-  const vez=chess.turn()==='w'?'Brancas':'Pretas';
-  $('#msg').textContent='👀 Assistindo: '+(game.status==='finished'?'partida encerrada':'vez das '+vez);
   $('#on1').textContent=game.black_nick||'Pretas';
   $('#on2').textContent=game.white_nick||'Brancas';
   $('#oe1').textContent='Pretas';$('#oe2').textContent='Brancas';
   $('#mt').textContent=$('#ot').textContent='';
-  $('#nm').textContent=game.moves?game.moves.split(' ').length:0;
-  const barras=document.querySelectorAll('.caps small');
-  if(barras.length===2){barras[0].textContent='Pretas comeram:';barras[1].textContent='Brancas comeram:'}
  };
-
+ render=function(){
+  oRender();
+  if(!game||!game.spec)return;
+  $('#msg').textContent='👀 Assistindo: '+(game.status==='finished'?'partida encerrada':'vez das '+(chess.turn()==='w'?'Brancas':'Pretas'));
+  $('#nm').textContent=game.moves?game.moves.split(' ').length:0;
+  const t=document.querySelectorAll('.caps small');
+  if(t.length===2){t[0].textContent='Pretas comeram:';t[1].textContent='Brancas comeram:'}
+ };
  showWin=function(){
   oWin();
   if(!game||!game.spec)return;
@@ -2323,28 +2321,58 @@ render();
   $('#conf').hidden=true;
  };
 
+ // ---------- Janela "onde entrar" ----------
+ const janela=document.createElement('div');
+ janela.hidden=true;
+ janela.style.cssText='position:fixed;inset:0;background:#05081acc;display:grid;place-items:center;z-index:35';
+ janela.innerHTML='<div class="card" style="width:min(92vw,420px);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:8px"></div>';
+ document.body.appendChild(janela);
+ const quadro=janela.firstChild;
+
+ function botao(texto,acao){
+  const b=document.createElement('button');
+  b.textContent=texto;b.onclick=acao;
+  quadro.append(b);return b;
+ }
+ function texto(t){const d=document.createElement('div');d.textContent=t;quadro.append(d)}
+
  async function listar(){
-  tab('players');
-  const box=$('#players');
-  if(!sb||!me||me.id==='local'){box.textContent='Entre com sua conta para assistir.';return}
-  if(game&&!game.local&&!game.spec&&game.status==='playing'){box.textContent='Termine sua partida antes de assistir outra.';return}
+  janela.hidden=false;
+  quadro.innerHTML='';
+  texto('Procurando partidas…');
+  if(!sb||!me||me.id==='local'){
+   quadro.innerHTML='';texto('Entre com sua conta para assistir.');
+   botao('Fechar',()=>janela.hidden=true);return;
+  }
   const{data,error}=await sb.from('games').select()
-   .eq('status','playing').eq('priv',false)
-   .gte('last_move_at',new Date(Date.now()-30*60e3).toISOString())
-   .order('last_move_at',{ascending:false}).limit(10);
-  box.textContent=error?'Erro: '+error.message:(data.length?'Partidas em andamento:':'Nenhuma partida pública em andamento.');
-  (data||[]).filter(g=>g.white!==me.id&&g.black!==me.id).forEach(g=>{
-   const b=document.createElement('button');
-   b.textContent='👀 '+g.white_nick+' x '+g.black_nick;
-   b.onclick=()=>assistir(g);
-   box.append(b);
+   .eq('status','playing')
+   .order('last_move_at',{ascending:false}).limit(30);
+  quadro.innerHTML='';
+  const ativas=(data||[]).filter(g=>{
+   const resta=g.fen.split(' ')[1]==='w'?g.white_ms:g.black_ms;
+   return Date.now()-Date.parse(g.last_move_at)<resta});
+  if(error)texto('Erro: '+error.message);
+  else if(!ativas.length)texto('Nenhuma partida pública em andamento agora.');
+  else texto('Toque na partida para entrar:');
+  const jogando=game&&!game.local&&!game.spec&&game.status==='playing';
+  ativas.forEach(g=>{
+   const minha=g.white===me.id||g.black===me.id;
+   const nomes=g.white_nick+' x '+g.black_nick;
+   const b=botao((minha?'↩ Voltar à sua partida: ':'👀 Assistir: ')+nomes,()=>{
+    if(!minha&&jogando)return alert('Termine sua partida antes de assistir outra.');
+    janela.hidden=true;
+    minha?enter(g):assistir(g);
+   });
+   b.className='gold';
   });
+  botao('🔄 Atualizar',listar);
+  botao('Fechar',()=>janela.hidden=true);
  }
 
- const botao=document.createElement('button');
- botao.textContent='👀 Assistir partidas';
- botao.onclick=listar;
- $('#bRooms').after(botao);
+ const abrir=document.createElement('button');
+ abrir.textContent='👀 Assistir partidas';
+ abrir.onclick=listar;
+ $('#bRooms').after(abrir);
 })();
 </script>
 <script>
