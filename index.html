@@ -6,7 +6,7 @@
 <title>CKR Xadrez Online</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0c1330">
-<link rel="apple-touch-icon" href="icon-192.webp">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CKR Xadrez">
 <style>
@@ -33,8 +33,7 @@ transform:rotateX(14deg);border:14px solid #6b4423;border-radius:10px;box-shadow
 .tg::before{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:#2fe28a99}
 .chk{background:radial-gradient(#ff3b3b,transparent 75%)}
 .pc{font-size:min(5.4vw,46px);line-height:1;position:relative;z-index:1;animation:bob 2.6s ease-in-out infinite;animation-delay:var(--d);filter:drop-shadow(0 5px 3px #000a)}
-.pc::after{content:"";position:absolute;left:50%;bottom:-7px;width:140%;height:32%;transform:translateX(-50%);border-radius:50%;
-border:2px solid var(--c);box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);animation:pulse 2s ease-in-out infinite;animation-delay:var(--d)}
+.pc::after{display:none!important;content:none!important}
 .g{display:inline-block}
 .mine{--c:#4cc9ff}.opp{--c:#ffc83d}
 .opp .g{filter:drop-shadow(0 0 5px #ffc83d)}
@@ -2201,61 +2200,22 @@ render();
    if(v>top_){top_=v;best=m}}
   return best}
 
- let thinking=null, sf=null, sfReady=false, sfStarting=false;
- const SF_BASE='https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
- function startStockfish(){
-  if(sf||sfStarting)return;
-  sfStarting=true;
-  try{
-   // Worker local (Blob) carrega o motor e o WASM oficial pelo CDN.
-   const workerCode=`var Module={locateFile:function(path){return '${SF_BASE}'+path;}};importScripts('${SF_BASE}stockfish-19-lite-single.js');`;
-   const blob=new Blob([workerCode],{type:'text/javascript'});
-   sf=new Worker(URL.createObjectURL(blob));
-   sf.onmessage=function(ev){
-    const line=String(ev.data||'');
-    if(line==='uciok'){sf.postMessage('isready');return}
-    if(line==='readyok'){
-     sfReady=true;sfStarting=false;
-     if(game&&game.cpu&&game.status==='playing'&&chess.turn()==='b'){thinking=null;cpuTurn()}
-     return;
-    }
-    if(line.startsWith('bestmove')){
-     const g=thinking;thinking=null;
-     if(!g||game!==g||g.status!=='playing'||chess.turn()!=='b')return;
-     const u=line.split(/\s+/)[1];
-     if(!u||u==='(none)')return;
-     const from=u.slice(0,2),to=u.slice(2,4);
-     const promotion=u[4]||'q';
-     const moved=chess.move({from,to,promotion});
-     if(moved){sel=null;lm=[from,to];
-      const now=Date.now(),key=moved.color==='w'?'white_ms':'black_ms';
-      const patch={fen:chess.fen(),[key]:g[key]-(now-g.t0),last_move_at:new Date(now).toISOString(),lm:from+to,moves:chess.history().join(' ')};
-      Object.assign(g,patch,{t0:now});render();save(patch);
-      if(chess.game_over())end(chess.in_checkmate()?moved.color:'d');
-     }
-    }
-   };
-   sf.onerror=function(){sfStarting=false;sfReady=false;$('#msg').textContent='Não foi possível carregar o Stockfish. Verifique sua internet e tente novamente.';};
-   sf.postMessage('uci');
-  }catch(err){sfStarting=false;$('#msg').textContent='Falha ao iniciar a IA: '+err.message;}
- }
+ let thinking=null;
  function cpuTurn(){
   const g=game;
   if(!g||!g.cpu||g.status!=='playing'||chess.turn()!=='b'||thinking===g)return;
-  if(!sfReady){thinking=g;$('#msg').textContent='Carregando Stockfish…';startStockfish();return}
-  thinking=g;$('#msg').textContent='Stockfish está calculando…';
-  const depths={1:5,2:10,3:15,4:19};
-  const depth=depths[+lvl.value]||10;
-  sf.postMessage('position fen '+chess.fen());
-  sf.postMessage('go depth '+depth);
- }
+  thinking=g;$('#msg').textContent='Computador pensando…';
+  setTimeout(()=>{
+   thinking=null;
+   if(game!==g||g.status!=='playing'||chess.turn()!=='b')return;
+   const m=bestMove(+lvl.value);
+   if(m)play(m.from,m.to)},600)}
 
  // ---------- Botões ----------
  const btn=document.createElement('button'),lvl=document.createElement('select');
  btn.textContent='🤖 Jogar contra o computador';btn.className='gold';
  lvl.id='lvl';lvl.setAttribute('aria-label','Nível do computador');
- lvl.innerHTML='<option value="1">Iniciante</option><option value="2" selected>Intermediário</option><option value="3">Avançado</option><option value="4">Mestre</option>';
- lvl.title='Stockfish 19 — quanto maior o nível, mais profundo o cálculo.';
+ lvl.innerHTML='<option value="1">Fácil</option><option value="2" selected>Médio</option><option value="3">Difícil</option>';
  $('#bNew').after(btn,lvl);
 
  async function startCpu(){
