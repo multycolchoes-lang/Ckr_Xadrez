@@ -2506,5 +2506,29 @@ render();
  cards();
 })();
 </script>
+<script>
+// ====== PEÇAS PRETAS E BRANCAS, SEM MOVIMENTO ======
+(function(){
+ const estilo=document.createElement('style');
+ estilo.textContent=`
+ .pc,.pc::after,#win .trophy{animation:none!important}
+ .sq .pc .g{filter:none!important}
+ .pc .g.branca{color:#fff;text-shadow:0 0 2px #000,0 0 3px #000}
+ .pc .g.preta{color:#111;text-shadow:0 0 2px #fff,0 0 3px #fff}`;
+ document.head.appendChild(estilo);
+
+ const desenhar=render;
+ render=function(){
+  desenhar();
+  document.querySelectorAll('#board .sq').forEach(casa=>{
+   const p=chess.get(casa.dataset.s),g=casa.querySelector('.g');
+   if(!p||!g)return;
+   g.textContent=G.b[p.type]+'\uFE0E';
+   g.classList.add(p.color==='w'?'branca':'preta');
+  });
+ };
+ render();
+})();
+</script>
 </body>
 </html>
