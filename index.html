@@ -26,7 +26,7 @@ button.gold{background:linear-gradient(#f7c95b,#d9942b);color:#2a1a05;font-weigh
 .me{display:flex;gap:10px;align-items:center}.av{font-size:34px;width:56px;height:56px;border-radius:50%;border:3px solid #3d8bff;display:grid;place-items:center;background:#0c1330}
 #msg{min-height:34px;text-align:center;font-weight:700;color:var(--gold);padding:4px}
 #wrap{perspective:1400px}
-#board{width:min(100%,calc(100vh - 170px));aspect-ratio:1;margin:auto;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);
+#board{width:min(100%,620px);aspect-ratio:1;margin:auto;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);
 transform:rotateX(14deg);border:14px solid #6b4423;border-radius:10px;box-shadow:0 30px 50px #000a,0 0 0 3px #c18a46}
 .sq{display:grid;place-items:center;position:relative;cursor:pointer}.l{background:#f0c999}.d{background:#8a4e2a}
 .lm{box-shadow:inset 0 0 0 4px #f5b942aa}.sel{box-shadow:inset 0 0 0 4px #4cc9ff}
@@ -74,7 +74,7 @@ animation:pop .5s cubic-bezier(.2,1.6,.4,1) both,shake .5s .5s 2}
 #login{position:fixed;inset:0;background:#05081acc;display:grid;place-items:center;z-index:9}
 #login .card{width:min(92vw,360px);display:flex;flex-direction:column;gap:10px;text-align:center}
 #login input{padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1226;color:var(--ink);font-size:16px}
-@media(max-width:960px){#app{grid-template-columns:1fr}.tag{display:none}#board{width:100%}}
+@media(max-width:960px){#app{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px}.tag{display:none}main{min-width:0}#wrap{width:100%;min-width:0}#board{width:min(100%,calc(100vw - 40px));max-width:620px}}
 @media(prefers-reduced-motion:reduce){.pc,.pc::after,.mv,#alert{animation:none}}
 </style>
 </head>
@@ -2142,7 +2142,9 @@ render();
  .caps b{font:700 15px sans-serif;margin-left:8px}
  #wrap{margin:12px 0}
  #lvl{font:inherit;padding:8px;border-radius:8px;background:#262c48;color:var(--ink)}
- @media(min-width:961px){#board{width:min(100%,calc(100vh - 270px))}}`;
+ #wrap{width:100%;min-width:0}
+ #board{width:min(100%,620px)!important;max-width:620px}
+ @media(max-width:960px){#board{width:min(100%,calc(100vw - 40px))!important;max-width:620px}}`;
  document.head.appendChild(css);
 
  // ---------- Barras de peças comidas ----------
@@ -2200,14 +2202,27 @@ render();
    if(v>top_){top_=v;best=m}}
   return best}
 
- let thinking=null, sf=null, sfReady=false, sfStarting=false;
- const SF_BASE='https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
+ let thinking=null, sf=null, sfReady=false, sfStarting=false, sfFailed=false;
+ function applyCpuMove(moved,g){
+  if(!moved||!g||game!==g||g.status!=='playing'||chess.turn()!=='b')return;
+  sel=null;lm=[moved.from,moved.to];
+  const now=Date.now(),key=moved.color==='w'?'white_ms':'black_ms';
+  const patch={fen:chess.fen(),[key]:g[key]-(now-g.t0),last_move_at:new Date(now).toISOString(),lm:moved.from+moved.to,moves:chess.history().join(' ')};
+  Object.assign(g,patch,{t0:now});render();save(patch);
+  if(chess.game_over())end(chess.in_checkmate()?moved.color:'d');
+ }
+ function cpuFallback(g){
+  if(!g||game!==g||g.status!=='playing'||chess.turn()!=='b')return;
+  thinking=null;$('#msg').textContent='Usando o modo alternativo de computador…';
+  try{const m=bestMove(Math.min(3,Math.max(1,+lvl.value||2)));applyCpuMove(m,g)}
+  catch(err){$('#msg').textContent='Não foi possível iniciar a IA. Atualize a página e tente novamente.';}
+ }
  function startStockfish(){
-  if(sf||sfStarting)return;
+  if(sf||sfStarting||sfFailed)return;
   sfStarting=true;
   try{
-   // Worker local (Blob) carrega o motor e o WASM oficial pelo CDN.
-   const workerCode=`var Module={locateFile:function(path){return '${SF_BASE}'+path;}};importScripts('${SF_BASE}stockfish-19-lite-single.js');`;
+   // Tenta mais de uma CDN. O WASM é procurado no mesmo endereço do JS.
+   const workerCode=`var bases=['https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/','https://unpkg.com/stockfish@19.0.1/bin/','https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1/'];var loaded=false,lastError='';for(var i=0;i<bases.length&&!loaded;i++){try{var base=bases[i];Module={locateFile:function(path){return base+path;}};importScripts(base+'stockfish-19-lite-single.js');loaded=true;}catch(e){lastError=e&&e.message||String(e);}}if(!loaded)throw new Error(lastError||'CDNs indisponíveis');`;
    const blob=new Blob([workerCode],{type:'text/javascript'});
    sf=new Worker(URL.createObjectURL(blob));
    sf.onmessage=function(ev){
@@ -2223,24 +2238,18 @@ render();
      if(!g||game!==g||g.status!=='playing'||chess.turn()!=='b')return;
      const u=line.split(/\s+/)[1];
      if(!u||u==='(none)')return;
-     const from=u.slice(0,2),to=u.slice(2,4);
-     const promotion=u[4]||'q';
-     const moved=chess.move({from,to,promotion});
-     if(moved){sel=null;lm=[from,to];
-      const now=Date.now(),key=moved.color==='w'?'white_ms':'black_ms';
-      const patch={fen:chess.fen(),[key]:g[key]-(now-g.t0),last_move_at:new Date(now).toISOString(),lm:from+to,moves:chess.history().join(' ')};
-      Object.assign(g,patch,{t0:now});render();save(patch);
-      if(chess.game_over())end(chess.in_checkmate()?moved.color:'d');
-     }
+     const moved=chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
+     applyCpuMove(moved,g);
     }
    };
-   sf.onerror=function(){sfStarting=false;sfReady=false;$('#msg').textContent='Não foi possível carregar o Stockfish. Verifique sua internet e tente novamente.';};
+   sf.onerror=function(){sfStarting=false;sfReady=false;sfFailed=true;sf=null;const g=thinking||game;cpuFallback(g)};
    sf.postMessage('uci');
-  }catch(err){sfStarting=false;$('#msg').textContent='Falha ao iniciar a IA: '+err.message;}
+  }catch(err){sfStarting=false;sfFailed=true;sf=null;cpuFallback(thinking||game)}
  }
  function cpuTurn(){
   const g=game;
   if(!g||!g.cpu||g.status!=='playing'||chess.turn()!=='b'||thinking===g)return;
+  if(sfFailed){thinking=g;cpuFallback(g);return}
   if(!sfReady){thinking=g;$('#msg').textContent='Carregando Stockfish…';startStockfish();return}
   thinking=g;$('#msg').textContent='Stockfish está calculando…';
   const depths={1:5,2:10,3:15,4:22};
